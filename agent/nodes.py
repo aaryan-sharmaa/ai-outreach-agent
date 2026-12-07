@@ -12,14 +12,16 @@ from agent.state import OutreachState
 from agent.schemas import (
     CompanyResearch,
     LeadQualification,
-    OutreachEmail
+    OutreachEmail,
+    ValidationResult
 )
-
 from agent.prompts import (
     RESEARCH_PROMPT,
     QUALIFICATION_PROMPT,
-    OUTREACH_PROMPT
+    OUTREACH_PROMPT,
+    VALIDATION_PROMPT
 )
+from agent.validators import validate_email_format
 from tools.scraper import scrape_website
 from tools.search import search_company
 
@@ -103,6 +105,7 @@ def qualify_lead(state: OutreachState) -> dict:
 
     return {"qualification": qualification}
 
+
 def generate_outreach(state: OutreachState) -> dict:
     research = state["research"]
     qualification = state["qualification"]
@@ -121,8 +124,50 @@ def generate_outreach(state: OutreachState) -> dict:
             "product_name": state["product_name"],
             "product_description": state["product_description"],
             "company_research": research.model_dump(),
-            "lead_qualification": qualification.model_dump()
+            "lead_qualification": qualification.model_dump(),
+            "previous_validation_issues": (
+                state["validation"].issues
+                if "validation" in state
+                else []
+            )
         }))
     ])
 
     return {"outreach": outreach}
+
+
+def validate_outreach(state: OutreachState) -> dict:
+    outreach = state["outreach"]
+
+    issues = validate_email_format(outreach)
+
+    if issues:
+        return {
+            "validation": ValidationResult(
+                is_valid=False,
+                issues=issues
+            )
+        }
+
+    structured_llm = llm.with_structured_output(
+        ValidationResult,
+        method="json_mode"
+    )
+
+    validation = structured_llm.invoke([
+        SystemMessage(content=VALIDATION_PROMPT),
+        HumanMessage(content=json.dumps({
+            "company_url": state["company_url"],
+            "product_name": state["product_name"],
+            "product_description": state["product_description"],
+            "website_content": state.get("website_content", ""),
+            "search_results": state.get("search_results", []),
+            "outreach": outreach.model_dump()
+        }))
+    ])
+
+    validation.is_valid = (
+        validation.is_valid and not validation.issues
+    )
+
+    return {"validation": validation}
