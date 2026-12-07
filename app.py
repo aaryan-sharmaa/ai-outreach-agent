@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 import streamlit as st
 
 from agent.graph import graph
+from agent.metrics import MetricsCollector
 
 
 st.set_page_config(
@@ -50,6 +51,7 @@ with st.sidebar:
 if submitted:
     st.session_state.pop("result", None)
     st.session_state.pop("latency", None)
+    st.session_state.pop("metrics", None)
 
     parsed_url = urlparse(company_url.strip())
 
@@ -73,12 +75,18 @@ if submitted:
 
         try:
             with st.spinner("Researching company and analyzing lead..."):
+                collector = MetricsCollector()
+
                 start = perf_counter()
 
-                result = graph.invoke(initial_state)
+                result = graph.invoke(
+                    initial_state,
+                    config={"callbacks": [collector]}
+                )
 
                 st.session_state["latency"] = perf_counter() - start
                 st.session_state["result"] = result
+                st.session_state["metrics"] = collector.summary()
 
         except Exception:
             st.error("Analysis failed. Please check your inputs and API configuration.")
@@ -116,11 +124,12 @@ else:
     st.warning("Insufficient Evidence")
 
 
-research_tab, qualification_tab, outreach_tab, validation_tab = st.tabs([
+research_tab, qualification_tab, outreach_tab, validation_tab, performance_tab = st.tabs([
     "Company Research",
     "Lead Qualification",
     "Outreach Email",
-    "Validation"
+    "Validation",
+    "Performance"
 ])
 
 
@@ -223,3 +232,62 @@ with validation_tab:
             st.text(error)
     else:
         st.success("No execution errors recorded.")
+        
+        
+with performance_tab:
+    st.subheader("Token Usage")
+
+    metrics = st.session_state.get("metrics", {})
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Input Tokens",
+        f"{metrics.get('input_tokens', 0):,}"
+    )
+
+    col2.metric(
+        "Output Tokens",
+        f"{metrics.get('output_tokens', 0):,}"
+    )
+
+    col3.metric(
+        "Total Tokens",
+        f"{metrics.get('total_tokens', 0):,}"
+    )
+
+    st.divider()
+    st.subheader("Execution Statistics")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("LLM Calls", metrics.get("llm_calls", 0))
+    col2.metric("Failed Calls", metrics.get("failed_llm_calls", 0))
+    col3.metric("Retries", result.get("retry_count", 0))
+
+    st.divider()
+    st.subheader("Node-Level Latency")
+
+    node_latency = metrics.get("node_latency", {})
+
+    if node_latency:
+        total_latency = st.session_state["latency"]
+
+        for node, duration in node_latency.items():
+            st.write(
+                f"{node.replace('_', ' ').title()}: "
+                f"{duration:.3f}s"
+            )
+
+            st.progress(
+                min(duration / total_latency, 1.0)
+                if total_latency > 0 else 0.0
+            )
+    else:
+        st.info("No node timing data available.")
+
+    st.caption(
+        f"Token usage reported for "
+        f"{metrics.get('usage_records', 0)} of "
+        f"{metrics.get('llm_calls', 0)} LLM calls."
+    )
