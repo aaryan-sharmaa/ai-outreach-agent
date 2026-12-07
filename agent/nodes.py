@@ -9,8 +9,8 @@ from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from agent.state import OutreachState
-from agent.schemas import CompanyResearch
-from agent.prompts import RESEARCH_PROMPT
+from agent.schemas import CompanyResearch, LeadQualification
+from agent.prompts import RESEARCH_PROMPT, QUALIFICATION_PROMPT
 from tools.scraper import scrape_website
 from tools.search import search_company
 
@@ -64,3 +64,32 @@ def research_company(state: OutreachState) -> dict:
         "research": research,
         "errors": errors
     }
+    
+    
+def qualify_lead(state: OutreachState) -> dict:
+    research = state["research"]
+
+    structured_llm = llm.with_structured_output(
+    LeadQualification,
+    method="json_mode"
+    )
+
+    qualification = structured_llm.invoke([
+        SystemMessage(content=QUALIFICATION_PROMPT),
+        HumanMessage(content=json.dumps({
+            "product_name": state["product_name"],
+            "product_description": state["product_description"],
+            "company_research": research.model_dump()
+        }))
+    ])
+
+    if qualification.decision != "insufficient_evidence":
+        qualification.decision = (
+            "qualified" if qualification.score >= 60
+            else "not_qualified"
+        )
+
+    if qualification.decision != "qualified":
+        qualification.personalization_points = []
+
+    return {"qualification": qualification}
