@@ -9,8 +9,17 @@ from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from agent.state import OutreachState
-from agent.schemas import CompanyResearch, LeadQualification
-from agent.prompts import RESEARCH_PROMPT, QUALIFICATION_PROMPT
+from agent.schemas import (
+    CompanyResearch,
+    LeadQualification,
+    OutreachEmail
+)
+
+from agent.prompts import (
+    RESEARCH_PROMPT,
+    QUALIFICATION_PROMPT,
+    OUTREACH_PROMPT
+)
 from tools.scraper import scrape_website
 from tools.search import search_company
 
@@ -93,3 +102,27 @@ def qualify_lead(state: OutreachState) -> dict:
         qualification.personalization_points = []
 
     return {"qualification": qualification}
+
+def generate_outreach(state: OutreachState) -> dict:
+    research = state["research"]
+    qualification = state["qualification"]
+
+    if qualification.decision != "qualified":
+        return {}
+
+    structured_llm = llm.with_structured_output(
+        OutreachEmail,
+        method="json_mode"
+    )
+
+    outreach = structured_llm.invoke([
+        SystemMessage(content=OUTREACH_PROMPT),
+        HumanMessage(content=json.dumps({
+            "product_name": state["product_name"],
+            "product_description": state["product_description"],
+            "company_research": research.model_dump(),
+            "lead_qualification": qualification.model_dump()
+        }))
+    ])
+
+    return {"outreach": outreach}
