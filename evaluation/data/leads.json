@@ -1,20 +1,114 @@
 {
-    "product_name": "StoreScore",
-    "product_description": "StoreScore is developed by General Machines for online retailers to understand how AI shopping agents experience their e-commerce websites and checkout flows. Its primary target customers are businesses operating online retail stores.",
+    "products": {
+        "storescore": {
+            "name": "StoreScore",
+            "description": "Developed by General Machines for businesses operating online retail stores. It analyzes how AI shopping agents experience their websites and checkout flows."
+        },
+        "resume_analyzer": {
+            "name": "AI Resume Analyzer",
+            "description": "An AI-powered resume screening and candidate matching tool designed specifically for recruitment and staffing agencies."
+        },
+        "support_agent": {
+            "name": "AI Customer Support Agent",
+            "description": "An AI assistant designed for online retailers to handle customer questions, order tracking, returns and product inquiries."
+        }
+    },
     "leads": [
         {
             "id": 1,
             "company": "Allbirds",
             "company_url": "https://www.allbirds.com",
+            "product_id": "storescore",
             "expected_decision": "qualified",
             "reason": "Operates an online retail store."
         },
         {
             "id": 2,
+            "company": "IKEA",
+            "company_url": "https://www.ikea.com/in/en/",
+            "product_id": "storescore",
+            "expected_decision": "qualified",
+            "reason": "Sells furniture through an online store."
+        },
+        {
+            "id": 3,
             "company": "General Machines",
             "company_url": "https://generalmachines.ai",
+            "product_id": "storescore",
             "expected_decision": "not_qualified",
             "reason": "Developer of the offered product."
+        },
+        {
+            "id": 4,
+            "company": "NASA",
+            "company_url": "https://www.nasa.gov",
+            "product_id": "storescore",
+            "expected_decision": "not_qualified",
+            "reason": "Government space research agency."
+        },
+        {
+            "id": 5,
+            "company": "Robert Half",
+            "company_url": "https://www.roberthalf.com",
+            "product_id": "resume_analyzer",
+            "expected_decision": "qualified",
+            "reason": "Provides recruitment and staffing services."
+        },
+        {
+            "id": 6,
+            "company": "Randstad",
+            "company_url": "https://www.randstad.com",
+            "product_id": "resume_analyzer",
+            "expected_decision": "qualified",
+            "reason": "Provides recruitment and workforce services."
+        },
+        {
+            "id": 7,
+            "company": "Python Software Foundation",
+            "company_url": "https://www.python.org/psf/",
+            "product_id": "resume_analyzer",
+            "expected_decision": "not_qualified",
+            "reason": "Supports the Python programming ecosystem."
+        },
+        {
+            "id": 8,
+            "company": "National Weather Service",
+            "company_url": "https://www.weather.gov",
+            "product_id": "resume_analyzer",
+            "expected_decision": "not_qualified",
+            "reason": "Provides weather forecasts and warnings."
+        },
+        {
+            "id": 9,
+            "company": "Chewy",
+            "company_url": "https://www.chewy.com",
+            "product_id": "support_agent",
+            "expected_decision": "qualified",
+            "reason": "Online pet supplies retailer with customer support."
+        },
+        {
+            "id": 10,
+            "company": "Zappos",
+            "company_url": "https://www.zappos.com",
+            "product_id": "support_agent",
+            "expected_decision": "qualified",
+            "reason": "Online footwear retailer with customer support."
+        },
+        {
+            "id": 11,
+            "company": "IETF",
+            "company_url": "https://www.ietf.org",
+            "product_id": "support_agent",
+            "expected_decision": "not_qualified",
+            "reason": "Develops internet technical standards."
+        },
+        {
+            "id": 12,
+            "company": "W3C",
+            "company_url": "https://www.w3.org",
+            "product_id": "support_agent",
+            "expected_decision": "not_qualified",
+            "reason": "Develops web standards."
         }
     ]
 }

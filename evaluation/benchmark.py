@@ -81,11 +81,15 @@ def run_benchmark():
     for lead in dataset["leads"]:
         print(f"\nEvaluating: {lead['company']}")
 
+        product = dataset["products"][lead["product_id"]]
+
         record = evaluate_lead(
             lead,
-            dataset["product_name"],
-            dataset["product_description"]
+            product["name"],
+            product["description"]
         )
+
+        record["product_id"] = lead["product_id"]
 
         results.append(record)
 

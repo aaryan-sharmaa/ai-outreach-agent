@@ -7,7 +7,7 @@ from agent.graph import graph
 
 def run_graph():
     initial_state = {
-        "company_url": "https://generalmachines.ai",
+        "company_url": "https://www.allbirds.com",
         "product_name": "StoreScore",
         "product_description": (
             "StoreScore is developed by General Machines for online "

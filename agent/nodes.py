@@ -22,6 +22,7 @@ from agent.prompts import (
     VALIDATION_PROMPT
 )
 from agent.validators import validate_email_format
+from agent.llm import invoke_structured
 from tools.scraper import scrape_website
 from tools.search import search_company
 
@@ -58,9 +59,7 @@ def research_company(state: OutreachState) -> dict:
     if not website_content and not search_results:
         raise RuntimeError("No company information could be retrieved")
 
-    structured_llm = llm.with_structured_output(CompanyResearch)
-
-    research = structured_llm.invoke([
+    research = invoke_structured(llm, CompanyResearch, [
         SystemMessage(content=RESEARCH_PROMPT),
         HumanMessage(content=json.dumps({
             "company_url": url,
@@ -80,12 +79,7 @@ def research_company(state: OutreachState) -> dict:
 def qualify_lead(state: OutreachState) -> dict:
     research = state["research"]
 
-    structured_llm = llm.with_structured_output(
-    LeadQualification,
-    method="json_mode"
-    )
-
-    qualification = structured_llm.invoke([
+    qualification = invoke_structured(llm, LeadQualification, [
         SystemMessage(content=QUALIFICATION_PROMPT),
         HumanMessage(content=json.dumps({
             "product_name": state["product_name"],
@@ -113,12 +107,7 @@ def generate_outreach(state: OutreachState) -> dict:
     if qualification.decision != "qualified":
         return {}
 
-    structured_llm = llm.with_structured_output(
-        OutreachEmail,
-        method="json_mode"
-    )
-
-    outreach = structured_llm.invoke([
+    outreach = invoke_structured(llm, OutreachEmail, [
         SystemMessage(content=OUTREACH_PROMPT),
         HumanMessage(content=json.dumps({
             "product_name": state["product_name"],
@@ -149,12 +138,7 @@ def validate_outreach(state: OutreachState) -> dict:
             )
         }
 
-    structured_llm = llm.with_structured_output(
-        ValidationResult,
-        method="json_mode"
-    )
-
-    validation = structured_llm.invoke([
+    validation = invoke_structured(llm, ValidationResult, [
         SystemMessage(content=VALIDATION_PROMPT),
         HumanMessage(content=json.dumps({
             "company_url": state["company_url"],
