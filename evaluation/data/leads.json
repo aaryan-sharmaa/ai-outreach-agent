@@ -1,0 +1,20 @@
+{
+    "product_name": "StoreScore",
+    "product_description": "StoreScore is developed by General Machines for online retailers to understand how AI shopping agents experience their e-commerce websites and checkout flows. Its primary target customers are businesses operating online retail stores.",
+    "leads": [
+        {
+            "id": 1,
+            "company": "Allbirds",
+            "company_url": "https://www.allbirds.com",
+            "expected_decision": "qualified",
+            "reason": "Operates an online retail store."
+        },
+        {
+            "id": 2,
+            "company": "General Machines",
+            "company_url": "https://generalmachines.ai",
+            "expected_decision": "not_qualified",
+            "reason": "Developer of the offered product."
+        }
+    ]
+}
