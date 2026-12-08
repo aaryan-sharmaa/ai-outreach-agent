@@ -25,6 +25,7 @@ from agent.prompts import (
 )
 from agent.validators import validate_email_format
 from agent.llm import invoke_structured
+from agent.citations import filter_citations
 from tools.scraper import scrape_website
 from tools.search import search_company
 
@@ -49,6 +50,24 @@ def research_company(state: OutreachState) -> dict:
     cached = load_research(url)
 
     if cached is not None:
+        research = cached["research"]
+
+        original_count = len(research.evidence)
+
+        research.evidence = filter_citations(
+            research,
+            url,
+            cached["website_content"],
+            cached["search_results"]
+        )
+
+        removed_count = original_count - len(research.evidence)
+
+        if removed_count:
+            cached.setdefault("errors", []).append(
+                f"Removed {removed_count} untraceable cached citations."
+            )
+
         return cached
     domain = urlparse(url).hostname
 
@@ -89,6 +108,22 @@ def research_company(state: OutreachState) -> dict:
             "search_results": search_results
         }))
     ])
+    
+    original_count = len(research.evidence)
+
+    research.evidence = filter_citations(
+        research,
+        url,
+        website_content,
+        search_results
+    )
+
+    removed_count = original_count - len(research.evidence)
+
+    if removed_count:
+        errors.append(
+            f"Removed {removed_count} untraceable citations."
+        )
 
     result = {
         "website_content": website_content,

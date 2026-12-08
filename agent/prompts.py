@@ -18,6 +18,13 @@ Rules:
 - Prioritize official company sources.
 - Ignore unrelated companies.
 - Never fabricate facts or source URLs.
+- Cite only the supplied company URL or a URL explicitly
+  listed in the search results.
+- Do not cite URLs mentioned inside retrieved content
+  unless those URLs were also retrieved as sources.
+- Every evidence claim must be supported by the content
+  associated with its cited URL.
+- Omit claims without a traceable supporting source.
 - Distinguish confirmed facts from inferred opportunities.
 - Distinguish services offered from potential business needs.
 - Capture online ordering, checkout, delivery, subscriptions

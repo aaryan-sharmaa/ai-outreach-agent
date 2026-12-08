@@ -50,6 +50,7 @@ def save_research(url: str, result: dict):
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
     data = {
+        "company_url": url,
         "cached_at": time(),
         "research": result["research"].model_dump(),
         "website_content": result.get("website_content", ""),
