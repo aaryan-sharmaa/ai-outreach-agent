@@ -7,3 +7,6 @@ __pycache__/
 
 # Generated benchmark reports
 evaluation/results/*.json
+
+# Locally cached company research
+cache/

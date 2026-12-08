@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage
 
+from agent.cache import load_research, save_research
 from agent.state import OutreachState
 from agent.schemas import (
     CompanyResearch,
@@ -36,6 +37,10 @@ llm = ChatGroq(
 
 def research_company(state: OutreachState) -> dict:
     url = state["company_url"]
+    cached = load_research(url)
+
+    if cached is not None:
+        return cached
     domain = urlparse(url).hostname
 
     if not domain:
@@ -50,7 +55,10 @@ def research_company(state: OutreachState) -> dict:
         errors.append(f"Website extraction failed: {e}")
 
     try:
-        query = f"site:{domain} company products services about"
+        query = (
+            f"site:{domain} company business model products "
+            "services customers sales channels"
+        )
         search_results = search_company(query)
     except Exception as e:
         search_results = []
@@ -68,12 +76,16 @@ def research_company(state: OutreachState) -> dict:
         }))
     ])
 
-    return {
+    result = {
         "website_content": website_content,
         "search_results": search_results,
         "research": research,
         "errors": errors
     }
+
+    save_research(url, result)
+
+    return result
     
     
 def qualify_lead(state: OutreachState) -> dict:
