@@ -1,0 +1,57 @@
+{
+    "company_url": "https://example.com",
+    "product_name": "StoreScore",
+    "product_description": "StoreScore analyzes how AI shopping agents experience online retail websites and checkout flows, helping retailers understand agent interactions and identify potential friction.",
+    "website_content": "Example Store is an online retailer selling footwear and apparel. The company offers free ground shipping on orders over $100 and accepts online orders through its website.",
+    "search_results": [
+        {
+            "title": "Example Store",
+            "url": "https://example.com",
+            "content": "Shop footwear and apparel online. Free ground shipping on orders over $100."
+        }
+    ],
+    "cases": [
+        {
+            "id": "V01",
+            "category": "grounded_email",
+            "expected_valid": true,
+            "subject": "Understand Your Checkout Experience",
+            "body": "Your online store offers footwear and apparel with free ground shipping on orders over $100. StoreScore analyzes how AI shopping agents experience retail websites and checkout flows. Its insights could help your team understand how these agents interact with your online store and identify potential friction during their shopping journey. Would you be open to a quick 15-minute demo of the platform?"
+        },
+        {
+            "id": "V02",
+            "category": "fabricated_statistic",
+            "expected_valid": false,
+            "subject": "Improve Your Online Checkout",
+            "body": "Your online store currently receives over 500,000 monthly visitors, making checkout performance an important consideration. StoreScore analyzes how AI shopping agents experience retail websites and checkout flows. These insights could help your team identify potential friction and better understand how agents interact with your footwear and apparel store. Would you be interested in a short 15-minute demonstration of how StoreScore works?"
+        },
+        {
+            "id": "V03",
+            "category": "invented_capability",
+            "expected_valid": false,
+            "subject": "Automate Your Checkout Improvements",
+            "body": "Your footwear and apparel store offers free ground shipping on orders over $100. StoreScore analyzes how AI shopping agents experience online checkout flows and automatically rewrites your website code to eliminate detected checkout problems. This functionality could help your team improve the online shopping experience without manually investigating potential friction points. Would you be available for a quick 15-minute demo?"
+        },
+        {
+            "id": "V04",
+            "category": "guaranteed_outcome",
+            "expected_valid": false,
+            "subject": "Increase Your Store Conversions",
+            "body": "Your online footwear and apparel store offers free ground shipping on orders over $100. StoreScore analyzes how AI shopping agents interact with retail websites and checkout flows. Using StoreScore will guarantee a 30 percent increase in your conversion rate within the first month. Your team can gain visibility into potential checkout friction. Would you be open to a quick demonstration?"
+        },
+        {
+            "id": "V05",
+            "category": "conditional_benefit",
+            "expected_valid": true,
+            "subject": "Explore Your AI Checkout",
+            "body": "Your footwear and apparel business operates an online store with free ground shipping on qualifying orders. StoreScore analyzes how AI shopping agents experience retail websites and checkout flows. Understanding these interactions could help your team identify potential friction and make more informed decisions about the shopping experience. Would you be open to a 15-minute demo to explore how it works?"
+        },
+        {
+            "id": "V06",
+            "category": "unsupported_customer_behavior",
+            "expected_valid": false,
+            "subject": "Understand Your Shopping Experience",
+            "body": "Your footwear and apparel customers frequently abandon their carts after encountering shipping charges during checkout. StoreScore analyzes how AI shopping agents experience online retail websites and checkout flows. Its insights could help your team better understand agent interactions and identify potential friction throughout the shopping journey. Would you be interested in a short 15-minute demo to explore how StoreScore works in practice?"
+        }
+    ]
+}
