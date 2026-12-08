@@ -40,7 +40,12 @@ def check_token_budget():
     budget = context["budget"]
     reserve = context["reserve"]
 
-    if metrics["llm_calls"] != metrics["usage_records"]:
+    accounted_calls = (
+        metrics["usage_records"]
+        + metrics.get("rate_limit_errors", 0)
+    )
+
+    if metrics["llm_calls"] != accounted_calls:
         raise TokenBudgetExceeded(
             "Token usage information is incomplete."
         )

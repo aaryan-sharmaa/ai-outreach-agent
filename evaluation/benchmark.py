@@ -174,11 +174,11 @@ def summarize(results):
 
     token_records = [
         r for r in completed
-        if r["metrics"]["llm_calls"] > 0
+        if r["metrics"]["usage_records"] > 0
         and r["metrics"]["usage_records"]
+        + r["metrics"].get("rate_limit_errors", 0)
         == r["metrics"]["llm_calls"]
     ]
-
     # Qualified leads are the positive class.
     tp = sum(
         r["expected_decision"] == "qualified"
@@ -414,10 +414,15 @@ def run_benchmark(limit, offset, budget, reserve):
 
         metrics = record["metrics"]
 
+        rate_limit_errors = metrics.get(
+            "rate_limit_errors", 0
+        )
+
         if (
-            metrics["usage_records"] != metrics["llm_calls"]
+            metrics["usage_records"] + rate_limit_errors
+            != metrics["llm_calls"]
             or metrics["total_tokens"] == 0
-            or metrics["failed_llm_calls"] > 0
+            or metrics["failed_llm_calls"] > rate_limit_errors
         ):
             stop_reason = "Incomplete token usage information"
             break

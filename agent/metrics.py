@@ -1,6 +1,7 @@
 # Collects token usage, LLM calls and node-level execution times.
 
 from time import perf_counter
+from groq import RateLimitError
 from threading import Lock
 
 from langchain_core.callbacks import BaseCallbackHandler
@@ -14,6 +15,7 @@ class MetricsCollector(BaseCallbackHandler):
         self.total_tokens = 0
         self.llm_calls = 0
         self.failed_llm_calls = 0
+        self.rate_limit_errors = 0
         self.usage_records = 0
 
         self.node_times = {}
@@ -41,6 +43,9 @@ class MetricsCollector(BaseCallbackHandler):
         with self.lock:
             self.llm_calls += 1
             self.failed_llm_calls += 1
+
+            if isinstance(error, RateLimitError):
+                self.rate_limit_errors += 1
 
     def on_chain_start(
         self,
@@ -87,6 +92,7 @@ class MetricsCollector(BaseCallbackHandler):
                 "total_tokens": self.total_tokens,
                 "llm_calls": self.llm_calls,
                 "failed_llm_calls": self.failed_llm_calls,
+                "rate_limit_errors": self.rate_limit_errors,
                 "usage_records": self.usage_records,
                 "node_latency": {
                     node: round(duration, 3)

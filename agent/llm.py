@@ -1,27 +1,75 @@
-# Manages structured LLM responses and retries failed outputs.
+# Manages structured LLM responses and bounded retries.
 
-from groq import BadRequestError
+from math import isfinite
+from time import sleep
+
+from groq import BadRequestError, RateLimitError
 from pydantic import ValidationError
 from langchain_core.exceptions import OutputParserException
 
 from agent.budget import check_token_budget
 
 
-def invoke_structured(llm, schema, messages, max_retries=1):
+MAX_RETRY_DELAY = 60
+
+
+def get_retry_delay(error):
+    headers = error.response.headers
+
+    try:
+        delay = float(headers.get("retry-after"))
+
+    except (TypeError, ValueError):
+        return None
+
+    if not isfinite(delay):
+        return None
+
+    if delay < 0 or delay + 1 > MAX_RETRY_DELAY:
+        return None
+
+    return delay + 1
+
+
+def invoke_structured(
+    llm,
+    schema,
+    messages,
+    max_retries=1,
+    max_rate_retries=2
+):
     structured_llm = llm.with_structured_output(
         schema,
         method="json_mode"
     )
 
-    for attempt in range(max_retries + 1):
+    structured_retries = 0
+    rate_retries = 0
+
+    while True:
         check_token_budget()
 
         try:
             return structured_llm.invoke(messages)
 
-        except (OutputParserException, ValidationError):
-            if attempt == max_retries:
+        except RateLimitError as error:
+            if rate_retries >= max_rate_retries:
                 raise
+
+            delay = get_retry_delay(error)
+
+            if delay is None:
+                raise
+
+            rate_retries += 1
+
+            sleep(delay)
+
+        except (OutputParserException, ValidationError):
+            if structured_retries >= max_retries:
+                raise
+
+            structured_retries += 1
 
         except BadRequestError as error:
             if error.code not in (
@@ -30,5 +78,7 @@ def invoke_structured(llm, schema, messages, max_retries=1):
             ):
                 raise
 
-            if attempt == max_retries:
+            if structured_retries >= max_retries:
                 raise
+
+            structured_retries += 1

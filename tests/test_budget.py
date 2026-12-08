@@ -72,7 +72,7 @@ def test_budget_blocks_llm_call():
             invoke_structured(llm, SampleOutput, [])
 
     structured.invoke.assert_not_called()
-    
+
 def test_budget_propagates_into_graph():
     from langgraph.graph import StateGraph, START, END
     from typing import TypedDict
@@ -132,3 +132,38 @@ def test_budget_checked_before_retry():
             )
 
     assert structured.invoke.call_count == 1
+
+def test_budget_allows_known_rate_limit_rejection():
+    import httpx
+    from groq import RateLimitError
+
+    collector = MetricsCollector()
+
+    collector.total_tokens = 2000
+    collector.llm_calls = 1
+    collector.usage_records = 1
+
+    response = httpx.Response(
+        status_code=429,
+        request=httpx.Request(
+            "POST",
+            "https://api.groq.com/openai/v1/chat/completions"
+        )
+    )
+
+    error = RateLimitError(
+        "Rate limit reached",
+        response=response,
+        body=None
+    )
+
+    collector.on_llm_error(error)
+
+    with token_budget(collector, 10000):
+        check_token_budget()
+
+    metrics = collector.summary()
+
+    assert metrics["rate_limit_errors"] == 1
+    assert metrics["failed_llm_calls"] == 1
+    assert metrics["llm_calls"] == 2
