@@ -4,6 +4,7 @@ import json
 from unittest.mock import Mock
 
 from evaluation import benchmark
+from agent.schemas import CompanyResearch, LeadQualification
 
 
 def create_record(
@@ -268,3 +269,99 @@ def test_budget_exceeded(tmp_path, monkeypatch):
     assert evaluator.call_count == 1
     assert report["stop_reason"] == "Token budget reached"
     assert report["summary"]["total_tokens"] == 11000
+    
+def test_partial_qualification_preserved(monkeypatch):
+    research = CompanyResearch(
+        company_name="Example Store",
+        industry="Retail",
+        description="An online retailer.",
+        products_services=["Footwear"],
+        potential_needs=[],
+        evidence=[]
+    )
+
+    qualification = LeadQualification(
+        decision="qualified",
+        score=85,
+        reasoning="Matches the target customer profile.",
+        personalization_points=["Operates an online store."]
+    )
+
+    def mock_stream(*args, **kwargs):
+        yield {
+            "research_company": {
+                "research": research,
+                "website_content": "Online footwear retailer.",
+                "search_results": []
+            }
+        }
+
+        yield {
+            "qualify_lead": {
+                "qualification": qualification
+            }
+        }
+
+        raise RuntimeError("Outreach generation failed")
+
+    monkeypatch.setattr(
+        benchmark.graph, "stream", mock_stream
+    )
+
+    monkeypatch.setattr(
+        benchmark, "load_research", lambda url: None
+    )
+
+    lead = {
+        "id": 1,
+        "company": "Example Store",
+        "company_url": "https://example.com",
+        "product_id": "test",
+        "expected_decision": "qualified"
+    }
+
+    record = benchmark.evaluate_lead(
+        lead,
+        "StoreScore",
+        "AI shopping agent analytics for online retailers."
+    )
+
+    assert record["success"] is False
+    assert record["partial_result"] is True
+    assert record["actual_decision"] == "qualified"
+    assert record["score"] == 85
+    assert record["research"]["company_name"] == "Example Store"
+    assert record["validation_passed"] is None
+    assert record["error_type"] == "RuntimeError"
+
+
+def test_failure_before_research(monkeypatch):
+    def mock_stream(*args, **kwargs):
+        raise RuntimeError("Research failed")
+
+    monkeypatch.setattr(
+        benchmark.graph, "stream", mock_stream
+    )
+
+    monkeypatch.setattr(
+        benchmark, "load_research", lambda url: None
+    )
+
+    lead = {
+        "id": 1,
+        "company": "Example Store",
+        "company_url": "https://example.com",
+        "product_id": "test",
+        "expected_decision": "qualified"
+    }
+
+    record = benchmark.evaluate_lead(
+        lead,
+        "StoreScore",
+        "AI shopping agent analytics."
+    )
+
+    assert record["success"] is False
+    assert record["actual_decision"] is None
+    assert record["error_type"] == "RuntimeError"
+    assert record["validation_passed"] is None

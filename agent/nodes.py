@@ -35,7 +35,9 @@ def create_llm(reasoning_effort):
     return ChatGroq(
         model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
         temperature=0,
-        reasoning_effort=reasoning_effort
+        reasoning_effort=reasoning_effort,
+        max_retries=0,
+        timeout=30.0
     )
 
 

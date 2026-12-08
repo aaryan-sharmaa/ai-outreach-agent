@@ -46,11 +46,17 @@ def evaluate_lead(lead, product_name, product_description):
 
     start = perf_counter()
 
+    result = initial_state.copy()
+
     try:
-        result = graph.invoke(
+        for update in graph.stream(
             initial_state,
-            config={"callbacks": [collector]}
-        )
+            config={"callbacks": [collector]},
+            stream_mode="updates"
+        ):
+            for node_name, node_output in update.items():
+                if isinstance(node_output, dict):
+                    result.update(node_output)
 
         qualification = result["qualification"]
         validation = result.get("validation")
@@ -89,6 +95,30 @@ def evaluate_lead(lead, product_name, product_description):
         record["error_type"] = type(error).__name__
         record["rate_limited"] = isinstance(
             error, RateLimitError
+        )
+
+        qualification = result.get("qualification")
+
+        if qualification is not None:
+            record.update({
+                "actual_decision": qualification.decision,
+                "score": qualification.score,
+                "reasoning": qualification.reasoning
+            })
+
+        research = result.get("research")
+
+        if research is not None:
+            record["research"] = research.model_dump()
+
+        record["retries"] = result.get("retry_count", 0)
+        record["partial_result"] = True
+        record["validation_passed"] = None
+        record["website_content"] = result.get(
+            "website_content", ""
+        )
+        record["search_results"] = result.get(
+            "search_results", []
         )
 
     record["latency"] = round(
