@@ -1,13 +1,18 @@
-# Evaluates agent accuracy, reliability, token usage and latency.
+# Evaluates full workflow accuracy, reliability, token usage and latency.
 
+import argparse
 import json
 from datetime import datetime
 from pathlib import Path
 from statistics import mean, median
 from time import perf_counter
+from math import ceil
+
+from groq import RateLimitError
 
 from agent.graph import graph
 from agent.metrics import MetricsCollector
+from agent.cache import load_research
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -25,16 +30,21 @@ def evaluate_lead(lead, product_name, product_description):
         "retry_count": 0
     }
 
-    start = perf_counter()
-
     record = {
+        "id": lead["id"],
         "company": lead["company"],
         "company_url": lead["company_url"],
+        "product_id": lead["product_id"],
         "expected_decision": lead["expected_decision"],
         "actual_decision": None,
         "correct": False,
-        "success": False
+        "success": False,
+        "cache_hit": load_research(
+            lead["company_url"]
+        ) is not None
     }
+
+    start = perf_counter()
 
     try:
         result = graph.invoke(
@@ -47,7 +57,10 @@ def evaluate_lead(lead, product_name, product_description):
 
         record.update({
             "actual_decision": qualification.decision,
-            "correct": qualification.decision == lead["expected_decision"],
+            "correct": (
+                qualification.decision
+                == lead["expected_decision"]
+            ),
             "score": qualification.score,
             "reasoning": qualification.reasoning,
             "success": True,
@@ -55,30 +68,266 @@ def evaluate_lead(lead, product_name, product_description):
             "validation_passed": (
                 validation.is_valid if validation else None
             ),
+            "validation_issues": (
+                validation.issues if validation else []
+            ),
             "research": result["research"].model_dump(),
-            "website_content": result.get("website_content", ""),
-            "search_results": result.get("search_results", []),
+            "website_content": result.get(
+                "website_content", ""
+            ),
+            "search_results": result.get(
+                "search_results", []
+            ),
             "outreach": (
                 result["outreach"].model_dump()
                 if "outreach" in result else None
-            )
+            ),
+            "errors": result.get("errors", [])
         })
 
     except Exception as error:
         record["error_type"] = type(error).__name__
+        record["rate_limited"] = isinstance(
+            error, RateLimitError
+        )
 
-    record["latency"] = round(perf_counter() - start, 3)
+    record["latency"] = round(
+        perf_counter() - start, 3
+    )
+
     record["metrics"] = collector.summary()
 
     return record
 
 
-def run_benchmark():
-    dataset = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+def calculate_p95(values):
+    if not values:
+        return None
+
+    ordered = sorted(values)
+    index = ceil(0.95 * len(ordered)) - 1
+
+    return round(ordered[index], 3)
+
+
+def percentage(numerator, denominator):
+    return round(
+        numerator / denominator * 100, 2
+    ) if denominator else None
+
+
+def summarize(results):
+    total = len(results)
+
+    completed = [
+        r for r in results if r["success"]
+    ]
+
+    correct = sum(r["correct"] for r in completed)
+
+    token_records = [
+        r for r in completed
+        if r["metrics"]["llm_calls"] > 0
+        and r["metrics"]["usage_records"]
+        == r["metrics"]["llm_calls"]
+    ]
+
+    # Qualified leads are the positive class.
+    tp = sum(
+        r["expected_decision"] == "qualified"
+        and r["actual_decision"] == "qualified"
+        for r in completed
+    )
+
+    fp = sum(
+        r["expected_decision"] != "qualified"
+        and r["actual_decision"] == "qualified"
+        for r in completed
+    )
+
+    fn = sum(
+        r["expected_decision"] == "qualified"
+        and r["actual_decision"] != "qualified"
+        for r in completed
+    )
+
+    tn = sum(
+        r["expected_decision"] != "qualified"
+        and r["actual_decision"] != "qualified"
+        for r in completed
+    )
+
+    precision = tp / (tp + fp) if tp + fp else None
+    recall = tp / (tp + fn) if tp + fn else None
+
+    f1 = (
+        2 * tp / (2 * tp + fp + fn)
+        if 2 * tp + fp + fn else None
+    )
+
+    qualified = [
+        r for r in completed
+        if r["actual_decision"] == "qualified"
+    ]
+
+    approved = [
+        r for r in qualified
+        if r.get("validation_passed") is True
+    ]
+
+    expected_qualified = [
+        r for r in results
+        if r["expected_decision"] == "qualified"
+    ]
+
+    correctly_approved = [
+        r for r in approved
+        if r["expected_decision"] == "qualified"
+    ]
+
+    regenerated = [
+        r for r in qualified
+        if r.get("retries", 0) > 0
+    ]
+
+    latencies = [
+        r["latency"] for r in completed
+    ]
+
+    return {
+        "total_cases": total,
+        "completed_cases": len(completed),
+        "correct_predictions": correct,
+
+        "qualification_accuracy": percentage(
+            correct, len(completed)
+        ),
+        "overall_correct_rate": percentage(
+            correct, total
+        ),
+        "execution_success_rate": percentage(
+            len(completed), total
+        ),
+
+        "true_positives": tp,
+        "true_negatives": tn,
+        "false_positives": fp,
+        "false_negatives": fn,
+
+        "qualification_precision": (
+            round(precision, 4)
+            if precision is not None else None
+        ),
+        "qualification_recall": (
+            round(recall, 4)
+            if recall is not None else None
+        ),
+        "qualification_f1": (
+            round(f1, 4)
+            if f1 is not None else None
+        ),
+
+        "qualified_leads": len(qualified),
+        "approved_emails": len(approved),
+        "email_approval_rate": percentage(
+            len(approved), len(qualified)
+        ),
+        "qualified_lead_delivery_rate": percentage(
+            len(correctly_approved),
+            len(expected_qualified)
+        ),
+        "first_pass_approval_rate": percentage(
+            sum(r.get("retries", 0) == 0 for r in approved),
+            len(qualified)
+        ),
+        "regeneration_rate": percentage(
+            len(regenerated), len(qualified)
+        ),
+
+        "total_retries": sum(
+            r.get("retries", 0) for r in completed
+        ),
+
+        "average_latency": (
+            round(mean(latencies), 3)
+            if latencies else None
+        ),
+        "median_latency": (
+            round(median(latencies), 3)
+            if latencies else None
+        ),
+        "p95_latency": calculate_p95(latencies),
+
+        "total_tokens": sum(
+            r["metrics"]["total_tokens"]
+            for r in results
+        ),
+        "average_tokens": round(
+            mean(
+                r["metrics"]["total_tokens"]
+                for r in token_records
+            ), 2
+        ) if token_records else None,
+
+        "total_llm_calls": sum(
+            r["metrics"]["llm_calls"]
+            for r in results
+        ),
+        "complete_token_records": len(token_records),
+
+        "cache_hits": sum(
+            r["cache_hit"] for r in results
+        ),
+        "cache_hit_rate": percentage(
+            sum(r["cache_hit"] for r in results),
+            total
+        )
+    }
+
+
+def run_benchmark(limit, offset, budget, reserve):
+    dataset = json.loads(
+        DATA_PATH.read_text(encoding="utf-8")
+    )
+
+    leads = dataset["leads"][offset:offset + limit]
 
     results = []
+    stop_reason = "Selected cases completed"
 
-    for lead in dataset["leads"]:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    output_path = RESULTS_DIR / f"benchmark_{timestamp}.json"
+
+    def save_report():
+        report = {
+            "mode": "full_workflow",
+            "token_budget": budget,
+            "offset": offset,
+            "requested_cases": len(leads),
+            "stop_reason": stop_reason,
+            "summary": summarize(results),
+            "dataset": dataset,
+            "results": results
+        }
+
+        output_path.write_text(
+            json.dumps(
+                report, indent=2, ensure_ascii=False
+            ),
+            encoding="utf-8"
+        )
+
+    for lead in leads:
+        used_tokens = sum(
+            r["metrics"]["total_tokens"] for r in results
+        )
+
+        if used_tokens + reserve > budget:
+            stop_reason = "Token budget reserve reached"
+            break
+
         print(f"\nEvaluating: {lead['company']}")
 
         product = dataset["products"][lead["product_id"]]
@@ -89,70 +338,70 @@ def run_benchmark():
             product["description"]
         )
 
-        record["product_id"] = lead["product_id"]
-
         results.append(record)
+
+        used_tokens += record["metrics"]["total_tokens"]
 
         print("Expected:", record["expected_decision"])
         print("Actual:", record["actual_decision"])
         print("Correct:", record["correct"])
+        print("Cache hit:", record["cache_hit"])
+        print("Email approved:", record.get("validation_passed"))
+        print("Retries:", record.get("retries", 0))
         print("Latency:", record["latency"], "seconds")
         print("Tokens:", record["metrics"]["total_tokens"])
+        print(f"Budget used: {used_tokens:,}/{budget:,}")
 
-    total = len(results)
-    completed = [r for r in results if r["success"]]
-    correct = sum(r["correct"] for r in results)
+        if record.get("error_type"):
+            print("Error:", record["error_type"])
 
-    token_records = [
-        r for r in completed
-        if r["metrics"]["llm_calls"] > 0
-        and r["metrics"]["usage_records"]
-        == r["metrics"]["llm_calls"]
-    ]
+        save_report()
 
-    summary = {
-        "total_cases": total,
-        "completed_cases": len(completed),
-        "correct_predictions": correct,
-        "qualification_accuracy": round(
-            correct / len(completed) * 100, 2
-        ) if completed else None,
-        "overall_correct_rate": round(correct / total * 100, 2),
-        "execution_success_rate": round(
-            len(completed) / total * 100, 2
-        ),
-        "average_latency": round(
-            mean(r["latency"] for r in completed), 3
-        ) if completed else None,
-        "median_latency": round(
-            median(r["latency"] for r in completed), 3
-        ) if completed else None,
-        "average_tokens": round(
-            mean(r["metrics"]["total_tokens"] for r in token_records), 2
-        ) if token_records else None,
-        "complete_token_records": len(token_records)
-    }
+        if record.get("rate_limited"):
+            stop_reason = "Groq rate limit reached"
+            break
 
-    RESULTS_DIR.mkdir(exist_ok=True)
+        metrics = record["metrics"]
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    output_path = RESULTS_DIR / f"benchmark_{timestamp}.json"
+        if (
+            metrics["usage_records"] != metrics["llm_calls"]
+            or metrics["total_tokens"] == 0
+            or metrics["failed_llm_calls"] > 0
+        ):
+            stop_reason = "Incomplete token usage information"
+            break
 
-    report = {
-        "summary": summary,
-        "dataset": dataset,
-        "results": results
-    }
+        if used_tokens >= budget:
+            stop_reason = "Token budget reached"
+            break
 
-    output_path.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False),
-        encoding="utf-8"
-    )
+    save_report()
 
     print("\nBenchmark Summary:")
-    print(json.dumps(summary, indent=2))
-    print("\nResults saved to:", output_path)
+    print(json.dumps(summarize(results), indent=2))
+    print("\nStopped:", stop_reason)
+    print("Results saved to:", output_path)
 
 
 if __name__ == "__main__":
-    run_benchmark()
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument("--limit", type=int, default=2)
+    parser.add_argument("--offset", type=int, default=0)
+    parser.add_argument("--budget", type=int, default=15000)
+    parser.add_argument("--reserve", type=int, default=8000)
+
+    args = parser.parse_args()
+
+    if min(args.limit, args.budget, args.reserve) <= 0:
+        parser.error("Arguments must be positive.")
+
+    if args.offset < 0:
+        parser.error("Offset cannot be negative.")
+
+    run_benchmark(
+        args.limit,
+        args.offset,
+        args.budget,
+        args.reserve
+    )
