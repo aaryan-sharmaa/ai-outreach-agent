@@ -3,6 +3,7 @@
 import json
 import os
 from urllib.parse import urlparse
+from concurrent.futures import ThreadPoolExecutor
 
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
@@ -55,22 +56,27 @@ def research_company(state: OutreachState) -> dict:
         raise ValueError("Invalid company website URL")
 
     errors = []
+    website_content = ""
+    search_results = []
 
-    try:
-        website_content = scrape_website(url)
-    except Exception as e:
-        website_content = ""
-        errors.append(f"Website extraction failed: {e}")
+    query = (
+        f"site:{domain} company business model products "
+        "services customers sales channels"
+    )
 
-    try:
-        query = (
-            f"site:{domain} company business model products "
-            "services customers sales channels"
-        )
-        search_results = search_company(query)
-    except Exception as e:
-        search_results = []
-        errors.append(f"Web search failed: {e}")
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        website_future = executor.submit(scrape_website, url)
+        search_future = executor.submit(search_company, query)
+
+        try:
+            website_content = website_future.result()
+        except Exception as e:
+            errors.append(f"Website extraction failed: {e}")
+
+        try:
+            search_results = search_future.result()
+        except Exception as e:
+            errors.append(f"Web search failed: {e}")
 
     if not website_content and not search_results:
         raise RuntimeError("No company information could be retrieved")
