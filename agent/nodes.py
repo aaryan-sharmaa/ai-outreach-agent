@@ -139,7 +139,7 @@ def generate_outreach(state: OutreachState) -> dict:
             "product_name": state["product_name"],
             "product_description": state["product_description"],
             "company_research": research.model_dump(),
-            "lead_qualification": qualification.model_dump(),
+            "personalization_points": qualification.personalization_points,
             "previous_validation_issues": (
                 state["validation"].issues
                 if "validation" in state

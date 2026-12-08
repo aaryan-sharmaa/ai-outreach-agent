@@ -1,8 +1,11 @@
 # Tests the complete LangGraph outreach workflow.
 
 from time import perf_counter
+import json
 
 from agent.graph import graph
+from agent.metrics import MetricsCollector
+from agent.cache import load_research
 
 
 def run_graph():
@@ -19,9 +22,18 @@ def run_graph():
         "retry_count": 0
     }
 
+    collector = MetricsCollector()
+
+    cache_hit = load_research(
+        initial_state["company_url"]
+    ) is not None
+
     start = perf_counter()
 
-    result = graph.invoke(initial_state)
+    result = graph.invoke(
+        initial_state,
+        config={"callbacks": [collector]}
+    )
 
     latency = perf_counter() - start
 
@@ -47,6 +59,9 @@ def run_graph():
     print("\nRetries:", result.get("retry_count", 0))
     print("Latency:", round(latency, 2), "seconds")
     print("Errors:", result.get("errors", []))
+    print("\nPerformance:")
+    print("Cache hit:", cache_hit)
+    print(json.dumps(collector.summary(), indent=2))
 
 
 if __name__ == "__main__":
