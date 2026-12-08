@@ -170,20 +170,47 @@ def generate_outreach(state: OutreachState) -> dict:
     if qualification.decision != "qualified":
         return {}
 
-    outreach = invoke_structured(outreach_llm, OutreachEmail, [
-        SystemMessage(content=OUTREACH_PROMPT),
-        HumanMessage(content=json.dumps({
-            "product_name": state["product_name"],
-            "product_description": state["product_description"],
-            "company_research": research.model_dump(),
-            "personalization_points": qualification.personalization_points,
-            "previous_validation_issues": (
-                state["validation"].issues
-                if "validation" in state
-                else []
-            )
-        }))
-    ])
+    previous_outreach = state.get("outreach")
+    previous_validation = state.get("validation")
+    retry_count = state.get("retry_count", 0)
+
+    outreach = invoke_structured(
+        outreach_llm,
+        OutreachEmail,
+        [
+            SystemMessage(content=OUTREACH_PROMPT),
+            HumanMessage(content=json.dumps({
+                "product_name": state["product_name"],
+                "product_description": state["product_description"],
+                "company_name": research.company_name,
+                "company_evidence": [
+                    evidence.model_dump()
+                    for evidence in research.evidence
+                ],
+                "personalization_points": (
+                    qualification.personalization_points
+                ),
+                "retry_count": retry_count,
+                "previous_email": (
+                    previous_outreach.model_dump()
+                    if previous_outreach is not None
+                    else None
+                ),
+                "previous_validation_issues": (
+                    previous_validation.issues
+                    if previous_validation is not None
+                    else []
+                ),
+                "generation_mode": (
+                    "conservative_revision"
+                    if retry_count >= 2
+                    else "revision"
+                    if retry_count > 0
+                    else "initial_generation"
+                )
+            }))
+        ]
+    )
 
     return {"outreach": outreach}
 
