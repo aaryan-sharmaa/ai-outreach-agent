@@ -19,6 +19,20 @@ The system combines website extraction, web search, structured LLM outputs, and 
 - Execution metrics and optional LangSmith tracing.
 - Streamlit interface for running and inspecting the workflow.
 
+## Application
+
+### Company Research
+
+![Company Research](docs/screenshots/research.png)
+
+### Lead Qualification
+
+![Lead Qualification](docs/screenshots/qualification.png)
+
+### Execution Metrics
+
+![Execution Metrics](docs/screenshots/performance.png)
+
 ## Architecture
 
 The application uses a state-based LangGraph workflow. Each node handles a distinct responsibility, with conditional edges controlling execution based on qualification and validation results.
@@ -294,6 +308,8 @@ The workflow implements:
 - Budget checks before structured LLM invocations.
 - Rate-limit handling and partial result preservation.
 - Incremental benchmark report persistence.
+- Bounded rate-limit retries using provider-supplied retry delays.
+- Feedback-based email regeneration using previous drafts and validation issues.
 
 Execution metrics include input and output tokens, total LLM calls, failed calls, token reporting coverage, workflow latency, and node-level execution times.
 
@@ -301,18 +317,18 @@ The token budget is a soft safeguard based on reported usage and a pre-call rese
 
 ## Testing
 
-The project includes 61 passing offline tests covering caching, workflow routing, retrieval, citation filtering, structured outputs, benchmark execution, token safeguards, and security.
+The project includes 68 passing offline tests covering caching, workflow routing, retrieval, citation filtering, structured outputs, benchmark execution, token safeguards, and security.
 
 Run the offline test suite:
 
 ```bash
-python -m pytest tests/test_cache.py tests/test_retries.py tests/test_validation.py tests/test_retrieval.py tests/test_parallel_retrieval.py tests/test_citations.py tests/test_benchmark.py tests/test_llm.py tests/test_budget.py tests/test_security.py -q
+python -m pytest tests/test_cache.py tests/test_retries.py tests/test_validation.py tests/test_retrieval.py tests/test_parallel_retrieval.py tests/test_citations.py tests/test_benchmark.py tests/test_llm.py tests/test_budget.py tests/test_security.py tests/test_regeneration.py -q
 ```
 
 Expected result:
 
 ```text
-61 passed
+68 passed
 ```
 
 Other test scripts may require live API access.
@@ -335,3 +351,4 @@ The application binds to localhost by default. Unrestricted public deployment re
 - External API rate limits may interrupt execution.
 - DNS rebinding risks are not fully mitigated by application-level URL validation.
 - Persistent workflow checkpointing is not currently implemented.
+- Generated outreach requires human review before use, even after automated validation.

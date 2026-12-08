@@ -287,7 +287,7 @@ if "result" not in st.session_state:
 
         col1, col2, col3 = st.columns(3)
 
-        col1.metric("Offline Tests Passed", "40/40")
+        col1.metric("Offline Tests Passed", "68/68")
         col2.metric("Workflow Nodes", "6")
         col3.metric("Retrieval Tools", "2")
 
