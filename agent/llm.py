@@ -4,6 +4,8 @@ from groq import BadRequestError
 from pydantic import ValidationError
 from langchain_core.exceptions import OutputParserException
 
+from agent.budget import check_token_budget
+
 
 def invoke_structured(llm, schema, messages, max_retries=1):
     structured_llm = llm.with_structured_output(
@@ -12,6 +14,8 @@ def invoke_structured(llm, schema, messages, max_retries=1):
     )
 
     for attempt in range(max_retries + 1):
+        check_token_budget()
+
         try:
             return structured_llm.invoke(messages)
 

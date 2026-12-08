@@ -5,6 +5,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 from statistics import mean, median
+from contextlib import nullcontext
 from time import perf_counter
 from math import ceil
 
@@ -13,6 +14,7 @@ from groq import RateLimitError
 from agent.graph import graph
 from agent.metrics import MetricsCollector
 from agent.cache import load_research
+from agent.budget import token_budget, TokenBudgetExceeded
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -20,7 +22,12 @@ DATA_PATH = BASE_DIR / "data" / "leads.json"
 RESULTS_DIR = BASE_DIR / "results"
 
 
-def evaluate_lead(lead, product_name, product_description):
+def evaluate_lead(
+    lead,
+    product_name,
+    product_description,
+    budget=None
+):
     collector = MetricsCollector()
 
     initial_state = {
@@ -48,15 +55,22 @@ def evaluate_lead(lead, product_name, product_description):
 
     result = initial_state.copy()
 
+    budget_context = (
+        token_budget(collector, budget, reserve=3000)
+        if budget is not None
+        else nullcontext()
+    )
+
     try:
-        for update in graph.stream(
-            initial_state,
-            config={"callbacks": [collector]},
-            stream_mode="updates"
-        ):
-            for node_name, node_output in update.items():
-                if isinstance(node_output, dict):
-                    result.update(node_output)
+        with budget_context:
+            for update in graph.stream(
+                initial_state,
+                config={"callbacks": [collector]},
+                stream_mode="updates"
+            ):
+                for node_name, node_output in update.items():
+                    if isinstance(node_output, dict):
+                        result.update(node_output)
 
         qualification = result["qualification"]
         validation = result.get("validation")
@@ -95,6 +109,9 @@ def evaluate_lead(lead, product_name, product_description):
         record["error_type"] = type(error).__name__
         record["rate_limited"] = isinstance(
             error, RateLimitError
+        )
+        record["budget_exceeded"] = isinstance(
+            error, TokenBudgetExceeded
         )
 
         qualification = result.get("qualification")
@@ -365,7 +382,8 @@ def run_benchmark(limit, offset, budget, reserve):
         record = evaluate_lead(
             lead,
             product["name"],
-            product["description"]
+            product["description"],
+            budget - used_tokens
         )
 
         results.append(record)
@@ -386,6 +404,9 @@ def run_benchmark(limit, offset, budget, reserve):
             print("Error:", record["error_type"])
 
         save_report()
+        if record.get("budget_exceeded"):
+            stop_reason = "Per-call token budget reached"
+            break
 
         if record.get("rate_limited"):
             stop_reason = "Groq rate limit reached"
