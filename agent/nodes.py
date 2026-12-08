@@ -29,10 +29,18 @@ from tools.search import search_company
 
 load_dotenv()
 
-llm = ChatGroq(
-    model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
-    temperature=0
-)
+def create_llm(reasoning_effort):
+    return ChatGroq(
+        model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+        temperature=0,
+        reasoning_effort=reasoning_effort
+    )
+
+
+research_llm = create_llm("medium")
+qualification_llm = create_llm("low")
+outreach_llm = create_llm("low")
+validation_llm = create_llm("medium")
 
 
 def research_company(state: OutreachState) -> dict:
@@ -67,7 +75,7 @@ def research_company(state: OutreachState) -> dict:
     if not website_content and not search_results:
         raise RuntimeError("No company information could be retrieved")
 
-    research = invoke_structured(llm, CompanyResearch, [
+    research = invoke_structured(research_llm, CompanyResearch, [
         SystemMessage(content=RESEARCH_PROMPT),
         HumanMessage(content=json.dumps({
             "company_url": url,
@@ -91,7 +99,7 @@ def research_company(state: OutreachState) -> dict:
 def qualify_lead(state: OutreachState) -> dict:
     research = state["research"]
 
-    qualification = invoke_structured(llm, LeadQualification, [
+    qualification = invoke_structured(qualification_llm, LeadQualification, [
         SystemMessage(content=QUALIFICATION_PROMPT),
         HumanMessage(content=json.dumps({
             "product_name": state["product_name"],
@@ -119,7 +127,7 @@ def generate_outreach(state: OutreachState) -> dict:
     if qualification.decision != "qualified":
         return {}
 
-    outreach = invoke_structured(llm, OutreachEmail, [
+    outreach = invoke_structured(outreach_llm, OutreachEmail, [
         SystemMessage(content=OUTREACH_PROMPT),
         HumanMessage(content=json.dumps({
             "product_name": state["product_name"],
@@ -150,7 +158,7 @@ def validate_outreach(state: OutreachState) -> dict:
             )
         }
 
-    validation = invoke_structured(llm, ValidationResult, [
+    validation = invoke_structured(validation_llm, ValidationResult, [
         SystemMessage(content=VALIDATION_PROMPT),
         HumanMessage(content=json.dumps({
             "company_url": state["company_url"],
