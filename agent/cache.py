@@ -10,7 +10,7 @@ from agent.schemas import CompanyResearch
 
 CACHE_DIR = Path(__file__).resolve().parent.parent / "cache"
 CACHE_TTL = 24 * 60 * 60
-CACHE_VERSION = "1"
+CACHE_VERSION = "2"
 
 
 def get_cache_path(url: str) -> Path:
