@@ -4,9 +4,11 @@ from time import perf_counter
 from urllib.parse import urlparse
 
 import streamlit as st
+from groq import RateLimitError
 
 from agent.graph import graph
 from agent.metrics import MetricsCollector
+from agent.budget import token_budget, TokenBudgetExceeded
 
 
 st.set_page_config(
@@ -37,7 +39,15 @@ with st.sidebar:
             placeholder="Describe your product and its target customers...",
             height=180
         )
-
+        
+        run_budget = st.number_input(
+            "Token budget",
+            min_value=5000,
+            max_value=30000,
+            value=15000,
+            step=1000,
+            help="Approximate maximum token usage for this analysis."
+        )
         submitted = st.form_submit_button(
             "Analyze Lead",
             use_container_width=True,
@@ -50,6 +60,7 @@ with st.sidebar:
 
 if submitted:
     st.session_state.pop("result", None)
+    st.session_state.pop("partial_result", None)
     st.session_state.pop("latency", None)
     st.session_state.pop("metrics", None)
 
@@ -73,27 +84,157 @@ if submitted:
             "retry_count": 0
         }
 
-        try:
-            with st.spinner("Researching company and analyzing lead..."):
-                collector = MetricsCollector()
+        collector = MetricsCollector()
+        start = perf_counter()
 
-                start = perf_counter()
+        result = initial_state.copy()
 
-                result = graph.invoke(
-                    initial_state,
-                    config={"callbacks": [collector]}
+        workflow_labels = {
+            "research_company": "Company research completed",
+            "qualify_lead": "Lead qualification completed",
+            "generate_outreach": "Outreach email generated",
+            "validate_outreach": "Email validation completed",
+            "increment_retry": "Regenerating outreach email",
+            "flag_invalid": "Maximum validation retries reached"
+        }
+
+        with st.status(
+            "Analyzing lead...",
+            expanded=True
+        ) as status:
+
+            try:
+                with token_budget(
+                    collector,
+                    run_budget,
+                    reserve=3000
+                ):
+                    for update in graph.stream(
+                        initial_state,
+                        config={"callbacks": [collector]},
+                        stream_mode="updates"
+                    ):
+                        for node, output in update.items():
+                            if isinstance(output, dict):
+                                result.update(output)
+
+                            st.write(
+                                workflow_labels.get(
+                                    node,
+                                    node.replace("_", " ").title()
+                                )
+                            )
+
+                st.session_state["result"] = result
+
+                status.update(
+                    label="Analysis completed",
+                    state="complete",
+                    expanded=False
                 )
 
-                st.session_state["latency"] = perf_counter() - start
-                st.session_state["result"] = result
-                st.session_state["metrics"] = collector.summary()
+            except TokenBudgetExceeded:
+                status.update(
+                    label="Token budget safeguard triggered",
+                    state="error"
+                )
 
-        except Exception:
-            st.error("Analysis failed. Please check your inputs and API configuration.")
+                st.warning(
+                    "The analysis stopped because the remaining "
+                    "token budget or usage information was insufficient."
+                )
+
+            except RateLimitError:
+                status.update(
+                    label="API rate limit reached",
+                    state="error"
+                )
+
+                st.warning(
+                    "Groq's API rate limit has been reached. "
+                    "Try again when your quota becomes available."
+                )
+
+            except Exception:
+                status.update(
+                    label="Analysis failed",
+                    state="error"
+                )
+
+                st.error(
+                    "Check your inputs, internet connection "
+                    "and API configuration."
+                )
+
+            finally:
+                st.session_state["latency"] = (
+                    perf_counter() - start
+                )
+
+                st.session_state["metrics"] = (
+                    collector.summary()
+                )
+
+                st.session_state["partial_result"] = result
 
 
 if "result" not in st.session_state:
-    st.info("Enter company and product information to begin.")
+    partial = st.session_state.get("partial_result")
+
+    if partial is not None:
+        st.warning("Analysis stopped before completion.")
+
+        research = partial.get("research")
+        qualification = partial.get("qualification")
+        metrics = st.session_state.get("metrics", {})
+
+        st.subheader("Partial Results")
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric(
+            "Tokens Used",
+            f"{metrics.get('total_tokens', 0):,}"
+        )
+
+        col2.metric(
+            "Execution Time",
+            f"{st.session_state.get('latency', 0):.2f}s"
+        )
+
+        col3.metric(
+            "LLM Calls",
+            metrics.get("llm_calls", 0)
+        )
+
+        if research:
+            st.subheader(research.company_name)
+            st.write("**Industry:**", research.industry)
+            st.write(research.description)
+
+        if qualification:
+            st.subheader("Lead Qualification")
+
+            st.metric(
+                "Lead Score",
+                f"{qualification.score}/100"
+            )
+
+            st.write(
+                "Decision:",
+                qualification.decision.replace("_", " ").title()
+            )
+
+            st.write(qualification.reasoning)
+
+        st.info(
+            "Completed stages have been preserved. "
+            "No unvalidated email is available for download."
+        )
+
+    elif not submitted:
+        st.info("Enter company and product information to begin.")
+
     st.stop()
 
 
