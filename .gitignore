@@ -10,3 +10,14 @@ evaluation/results/*.json
 
 # Locally cached company research
 cache/
+
+# Additional sensitive configuration
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Local development files
+.coverage
+htmlcov/

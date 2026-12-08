@@ -1,4 +1,4 @@
-# Tests website extraction and search result filtering without API calls.
+# Tests website extraction and search filtering without API calls.
 
 from unittest.mock import Mock
 
@@ -6,9 +6,34 @@ from tools.scraper import scrape_website
 from tools.search import search_company
 
 
-def test_scraper_filters_content(monkeypatch):
+def mock_website_response(monkeypatch, html):
     response = Mock()
-    response.text = """
+
+    response.status_code = 200
+    response.headers = {"Content-Type": "text/html"}
+
+    response.iter_content.return_value = [
+        html.encode("utf-8")
+    ]
+
+    response.__enter__ = Mock(return_value=response)
+    response.__exit__ = Mock(return_value=False)
+
+    monkeypatch.setattr(
+        "tools.scraper.validate_public_url",
+        lambda url: None
+    )
+
+    monkeypatch.setattr(
+        "tools.scraper.requests.get",
+        lambda *args, **kwargs: response
+    )
+
+    return response
+
+
+def test_scraper_filters_content(monkeypatch):
+    html = """
     <html>
         <nav>Navigation menu</nav>
         <script>Unnecessary script</script>
@@ -21,10 +46,7 @@ def test_scraper_filters_content(monkeypatch):
     </html>
     """
 
-    monkeypatch.setattr(
-        "tools.scraper.requests.get",
-        lambda *args, **kwargs: response
-    )
+    mock_website_response(monkeypatch, html)
 
     text = scrape_website("https://example.com")
 
@@ -36,13 +58,9 @@ def test_scraper_filters_content(monkeypatch):
 
 
 def test_scraper_content_limit(monkeypatch):
-    response = Mock()
-    response.text = "<p>" + "Product information " * 500 + "</p>"
+    html = "<p>" + "Product information " * 500 + "</p>"
 
-    monkeypatch.setattr(
-        "tools.scraper.requests.get",
-        lambda *args, **kwargs: response
-    )
+    mock_website_response(monkeypatch, html)
 
     text = scrape_website(
         "https://example.com",

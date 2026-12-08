@@ -9,6 +9,7 @@ from groq import RateLimitError
 from agent.graph import graph
 from agent.metrics import MetricsCollector
 from agent.budget import token_budget, TokenBudgetExceeded
+from tools.security import validate_public_url, UnsafeURLError
 
 
 st.set_page_config(
@@ -30,18 +31,21 @@ with st.sidebar:
     with st.form("outreach_form"):
         company_url = st.text_input(
             "Company website",
-            placeholder="https://www.allbirds.com"
+            placeholder="https://www.allbirds.com",
+            max_chars=2048
         )
 
         product_name = st.text_input(
             "Product name",
-            placeholder="StoreScore"
+            placeholder="StoreScore",
+            max_chars=100
         )
 
         product_description = st.text_area(
             "Product description",
             placeholder="Describe your product and its target customers...",
-            height=180
+            height=180,
+            max_chars=2000
         )
         
         run_budget = st.number_input(
@@ -68,17 +72,12 @@ if submitted:
     st.session_state.pop("latency", None)
     st.session_state.pop("metrics", None)
 
-    parsed_url = urlparse(company_url.strip())
-
     if not all([
         company_url.strip(),
         product_name.strip(),
         product_description.strip()
     ]):
         st.error("Please fill in all fields.")
-
-    elif parsed_url.scheme not in ("http", "https") or not parsed_url.hostname:
-        st.error("Please enter a valid website URL.")
 
     else:
         initial_state = {
@@ -87,6 +86,12 @@ if submitted:
             "product_description": product_description.strip(),
             "retry_count": 0
         }
+        try:
+            validate_public_url(company_url.strip())
+
+        except UnsafeURLError as error:
+            st.error(f"Invalid website URL: {error}")
+            st.stop()
 
         collector = MetricsCollector()
         start = perf_counter()
